@@ -75,7 +75,10 @@ def safe_temp_path(file_name: str) -> str:
 
 # A cookie *name* is exactly NetflixId: SecureNetflixId and __Host-netflixId
 # are different cookies and must not inflate the set count.
-NETFLIX_ID_RE = re.compile(rb"(?<![A-Za-z0-9_-])NetflixId(?![A-Za-z0-9_])", re.IGNORECASE)
+# Exports spell the session cookie "NetflixId" or "netflix_id"; counting only
+# the first spelling read a whole snake_case JSON export as 0 cookies, so the
+# run was sized for one proxy no matter how many sessions were in the file.
+NETFLIX_ID_RE = re.compile(rb"(?<![A-Za-z0-9_-])Netflix_?Id(?![A-Za-z0-9_])", re.IGNORECASE)
 NETFLIX_WORD_RE = re.compile(rb"netflix", re.IGNORECASE)
 NETFLIX_MARKER_BYTES = NETFLIX_MARKER.encode()
 
@@ -256,7 +259,7 @@ def estimate_cookie_count(path: str, ext: str) -> int:
 
 # A line that carries the NetflixId cookie name. SecureNetflixId must not
 # start a new slice, and neither must a longer cookie name.
-NETFLIX_ID_LINE_RE = re.compile(rb"(?<![A-Za-z0-9_-])NetflixId(?![A-Za-z0-9_])", re.IGNORECASE)
+NETFLIX_ID_LINE_RE = re.compile(rb"(?<![A-Za-z0-9_-])Netflix_?Id(?![A-Za-z0-9_])", re.IGNORECASE)
 
 
 def _shard_payload(path: str, kind: str) -> bytes | None:
