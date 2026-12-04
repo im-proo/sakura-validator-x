@@ -116,6 +116,22 @@ def test_zip_with_nested_archive_is_left_to_the_api(tmp_path):
     assert file_service.count_netflix_cookies(str(outer), "zip") is None
 
 
+def test_zip_with_binary_member_still_counts_sessions(tmp_path):
+    """A stray binary member must not hide the cookie text members."""
+    path = tmp_path / "cookies.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("icon.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+        archive.writestr(
+            "session.cookies",
+            ".netflix.com\tTRUE\t/\tTRUE\t0\tNetflixId\tAAA\n"
+            ".netflix.com\tTRUE\t/\tTRUE\t0\tNetflixId\tBBB\n",
+        )
+    # Both the session count and the size estimate must see the two sessions,
+    # not answer "unknown" because of the icon.
+    assert file_service.count_netflix_cookies(str(path), "zip") == 2
+    assert file_service.estimate_cookie_count(str(path), "zip") == 2
+
+
 def test_zip_without_netflix_is_a_certain_zero(tmp_path):
     path = tmp_path / "junk.zip"
     with zipfile.ZipFile(path, "w") as archive:

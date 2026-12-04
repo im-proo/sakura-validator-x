@@ -144,8 +144,14 @@ def _count_in_zip(path: str) -> int | None:
                     # Encrypted or damaged member: the API may still read it.
                     return None
                 if not is_text_bytes(chunk):
-                    # Nested archive / binary blob — leave it to the checker.
-                    return None
+                    # A nested archive may still hold cookies, so only that is
+                    # left to the checker. Any other binary member (an icon, a
+                    # sqlite export) is not a cookie source and must not hide
+                    # the text members: bailing out on it made a whole zip
+                    # read as "unknown", which sized the run for zero cookies.
+                    if sniff_kind(chunk[:16]):
+                        return None
+                    continue
                 total += _count_in_text(chunk)
             return total
     except (zipfile.BadZipFile, OSError):
@@ -214,15 +220,17 @@ def estimate_cookie_count(path: str, ext: str) -> int:
                 total_marker = 0
                 scanned = 0
                 for info in archive.infolist():
-                    if info.is_dir() or not info.filename.lower().endswith(
-                        (".txt", ".json", ".csv")
-                    ):
+                    if info.is_dir():
                         continue
                     if scanned >= ZIP_SCAN_LIMIT:
                         break
                     with archive.open(info) as member:
-                        chunk = member.read()
+                        chunk = member.read(ZIP_SCAN_LIMIT)
                     scanned += len(chunk)
+                    if not is_text_bytes(chunk):
+                        # Icons, sqlite exports and nested archives say
+                        # nothing about how many sessions the zip holds.
+                        continue
                     total_ids += _count_in_text(chunk)
                     total_marker += chunk.count(NETFLIX_MARKER_BYTES)
                 # One NetflixId cookie per session, so this is the real count

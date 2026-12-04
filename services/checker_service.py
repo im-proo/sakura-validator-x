@@ -306,12 +306,21 @@ async def _fetch_shard_hits(bot: Bot, session: CheckSession, shard: Shard) -> in
 
 # ── main loop ────────────────────────────────────────────────────────
 def _count_cookies(path: str, name: str) -> int:
-    """Cookie count of an upload or slice; 0 when it cannot be counted."""
+    """Cookie count of an upload or slice, for sizing proxies and shards.
+
+    count_netflix_cookies() answers None when it cannot judge the layout (an
+    opaque rar/7z, a zip member it cannot read). Reporting that as 0 sized a
+    594-cookie upload for a single proxy, so an unknown count falls back to
+    the size-based estimate instead of zero.
+    """
+    ext = file_service.extension_of(name)
     try:
-        found = file_service.count_netflix_cookies(path, file_service.extension_of(name))
+        found = file_service.count_netflix_cookies(path, ext)
+        if found:
+            return int(found)
+        return max(1, int(file_service.estimate_cookie_count(path, ext) or 1))
     except Exception:  # pragma: no cover - counting is best effort
-        return 0
-    return int(found or 0)
+        return 1
 
 
 async def _plan_uploads(
@@ -547,12 +556,18 @@ async def run_check(bot: Bot, session: CheckSession, file_path: str, file_name: 
         api_manager.drop_session(session.session_id)
         file_service.cleanup(file_path, *chunk_files)
         logger.info(
-            "session=%s closed status=%s checked=%s hits=%s used=%s",
+            "session=%s closed status=%s checked=%s hits=%s used=%s "
+            "valid=%s free=%s bad=%s errors=%s hold=%s",
             session.session_id,
             session.stats.status,
             session.stats.checked,
             session.stats.hits,
             len([s for s in shards if s.job_id]),
+            session.stats.api_hits,
+            session.stats.free,
+            session.stats.bad,
+            session.stats.errors,
+            session.stats.hold,
         )
 
 
